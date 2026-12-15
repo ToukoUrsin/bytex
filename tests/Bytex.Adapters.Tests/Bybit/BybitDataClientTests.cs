@@ -452,6 +452,9 @@ public sealed class BybitDataClientTests
             http, _perp, DateTimeOffset.FromUnixTimeMilliseconds(1_797_264_000_000));
 
         Assert.Equal([0.00001114m, -0.00002367m], rates.Select(r => r.Rate));
+    }
+
+    [Fact]
     public async Task A_month_bar_closes_when_its_calendar_month_does_and_not_thirty_days_after_it_opens()
     {
         // Recorded from /v5/market/kline?category=linear&symbol=BTCUSDT&interval=M on 2026-12-15: newest first, each
@@ -485,6 +488,9 @@ public sealed class BybitDataClientTests
             ],
             bars.Select(b => b.EventTime.ToDateTimeOffset()));
         Assert.Equal(77511.2m, bars[1].Close.Value);
+    }
+
+    [Fact]
     public async Task A_limit_with_no_start_gives_that_many_closed_bars_when_the_newest_candle_is_still_forming()
     {
         // The venue's kline list starts with the candle still open at the end asked for. Here the venue holds five-

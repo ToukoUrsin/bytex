@@ -370,6 +370,9 @@ public sealed class OkxHistoryTests
         Assert.Equal(new DateTimeOffset(2023, 11, 14, 0, 0, 0, TimeSpan.Zero), day.EventTime.ToDateTimeOffset());
         Assert.Equal(100m, day.Open.Value);
         Assert.Equal(104m, day.Close.Value);
+    }
+
+    [Fact]
     public async Task A_month_bar_closes_when_its_calendar_month_does_and_not_thirty_days_after_it_opens()
     {
         // Recorded from history-candles?instId=BTC-USDT for monthly candles on 2026-12-15: newest first, stamped with
