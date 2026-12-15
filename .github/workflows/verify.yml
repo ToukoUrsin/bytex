@@ -1,0 +1,49 @@
+name: verify
+run-name: verify ${{ inputs.tag }} ${{ inputs.ref }}
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: branch or sha to test
+        required: true
+      project:
+        description: test project path (empty = whole solution)
+        required: false
+        default: ''
+      filter:
+        description: dotnet test --filter expression (empty = all)
+        required: false
+        default: ''
+      tag:
+        description: free label shown in the run name
+        required: false
+        default: ''
+      os:
+        description: runner
+        required: false
+        default: ubuntu-latest
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build
+        shell: bash
+        run: dotnet build --configuration Release 2>&1 | grep -E "error|warning [A-Z]+[0-9]+|Build succeeded|Time Elapsed" | sort -u | head -80; exit ${PIPESTATUS[0]}
+      - name: Test
+        shell: bash
+        env:
+          PROJECT: ${{ inputs.project }}
+          FILTER: ${{ inputs.filter }}
+        run: |
+          args=(--no-build --configuration Release --logger "console;verbosity=normal")
+          if [ -n "$FILTER" ]; then args+=(--filter "$FILTER"); fi
+          dotnet test $PROJECT "${args[@]}" 2>&1 | grep -vE "^\s*Passed |^\s*$" | tail -400; exit ${PIPESTATUS[0]}
