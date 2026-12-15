@@ -115,6 +115,30 @@ public sealed class KucoinDataClientTests
     }
 
     [Fact]
+    public async Task A_spot_pair_is_charged_the_base_rate_of_its_fee_class()
+    {
+        // The venue sorts its spot pairs into fee classes and states the class as feeCategory: 1, 2 and 3 are classes
+        // A, B and C, whose base rates are 0.1, 0.2 and 0.3 percent - in the venue's own announcements, FIGHT was
+        // "reclassified from Class C to Class B" with its base rate going "from 0.3% to 0.2%". The coefficients
+        // multiply that rate and are 1 on every pair listed today, so the class is the whole difference here.
+        await using LoopbackServer server = new(new Routes().On("GET", "/api/v2/symbols", KucoinPayloads.FeeClassSymbols).Handle);
+        using KucoinHttp http = new(new KucoinDataClientConfig { BaseUrlHttp = server.HttpBase });
+        KucoinInstrumentProvider provider = new(http);
+
+        await provider.LoadAllAsync(CancellationToken.None);
+
+        Assert.Equal((0.001m, 0.001m), Fees("BTC-USDT"));
+        Assert.Equal((0.002m, 0.002m), Fees("FIGHT-USDT"));
+        Assert.Equal((0.003m, 0.003m), Fees("MTV-USDT"));
+
+        (decimal Maker, decimal Taker) Fees(string symbol)
+        {
+            Instrument instrument = provider.Find(MarketKey.Parse("bx-market:v2/KUCOIN/" + symbol))!;
+            return (instrument.MakerFee, instrument.TakerFee);
+        }
+    }
+
+    [Fact]
     public async Task The_stream_address_and_its_token_come_from_the_public_bullet_call()
     {
         await using Rig rig = await new Rig().ConnectAsync();
