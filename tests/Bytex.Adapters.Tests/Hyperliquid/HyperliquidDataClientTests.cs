@@ -266,6 +266,29 @@ public sealed class HyperliquidDataClientTests
     }
 
     [Fact]
+    public async Task A_candle_is_closed_by_the_clock_when_the_coin_goes_quiet()
+    {
+        // The venue sends a candle only when a trade prints, the forming one included. Measured on 2026-12-15 on four
+        // quiet perpetuals: over 135 seconds and two minute boundaries HMSTR, GRIFFAIN and BANANA sent no candle at
+        // all and NEO sent one per trade; at 12:24 HMSTR's newest candle was still the 12:01 one. Waiting for the next
+        // candle leaves the last bar of a quiet stretch unpublished until the next trade, however long that is.
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(new CandleSeries(rig.Btc, _minute)), CancellationToken.None);
+        await rig.NextSubscriptionAsync();
+
+        await rig.Session.SendTextAsync(HyperliquidPayloads.CandleChannel);
+
+        // Past the end of that minute, and past a few seconds' grace for a late update.
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromMilliseconds(1790358600000L + 60000L + 5000L));
+
+        Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal(UnixNanos.FromMilliseconds(1790358600000L + 60000L), bar.EventTime);
+        Assert.Equal(83765m, bar.Close.Value);
+        Assert.Equal(0.3317m, bar.Volume.Value);
+        Assert.False(bar.IsRevision);
+    }
+
+    [Fact]
     public async Task A_forming_candle_is_only_published_when_revisions_are_asked_for()
     {
         await using LoopbackServer server = new(request => request.Path == HyperliquidVenue.InfoPath
