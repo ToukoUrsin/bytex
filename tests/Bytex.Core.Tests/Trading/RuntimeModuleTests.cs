@@ -245,6 +245,25 @@ public class RuntimeModuleTests
     }
 
     [Fact]
+    public void A_revision_of_a_forming_bar_reaches_the_handler_but_not_the_indicators()
+    {
+        // A data client forwarding revisions sends the same forming bar again and again before it closes. An indicator
+        // counts bars: fed every revision as a bar of its own, a ten-bar average of minute bars covers ten updates of
+        // one minute rather than ten minutes. The handler sees them all, and IsRevision tells it which is which.
+        Fixture f = new();
+        ProbeRuntimeModule runtimeModule = f.Running();
+        CountingIndicator indicator = new("EMA");
+        runtimeModule.DoRegisterForBars(MinuteBars, indicator);
+
+        runtimeModule.HandleBar(MinuteBar() with { IsRevision = true });
+        runtimeModule.HandleBar(MinuteBar() with { IsRevision = true });
+        runtimeModule.HandleBar(MinuteBar());
+
+        Assert.Equal(1, indicator.Count);
+        Assert.Equal(3, runtimeModule.Calls.Count(c => c == "OnBar"));
+    }
+
+    [Fact]
     public void Indicators_receive_only_the_stream_they_were_registered_for()
     {
         Fixture f = new();
