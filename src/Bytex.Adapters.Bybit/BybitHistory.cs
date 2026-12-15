@@ -174,7 +174,7 @@ public static class BybitHistory
 
         // The venue refuses a start on its own - "Passing only startTime returns an error", retCode 10001 "Time Is
         // Invalid" - so a window open at the end is closed at now, which is what an open end means.
-        long? until = endMs ?? (startMs is null ? (long?)null : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        long? until = endMs ?? (startMs is null ? (long?)null : UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow).ToMilliseconds());
         while (true)
         {
             Dictionary<string, string> query = new()
