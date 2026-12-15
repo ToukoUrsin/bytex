@@ -199,6 +199,27 @@ public sealed class BitgetVenueTests
         Assert.Equal(stream, BitgetVenue.StreamGranularity(spec));
     }
 
+    [Theory]
+    [InlineData("bx-sampling:v2/hour/6/last", "6Hutc", "6Hutc", "6Hutc")]
+    [InlineData("bx-sampling:v2/hour/12/last", "12Hutc", "12Hutc", "12Hutc")]
+    [InlineData("bx-sampling:v2/day/1/last", "1Dutc", "1Dutc", "1Dutc")]
+    [InlineData("bx-sampling:v2/day/3/last", "3Dutc", "3Dutc", "3Dutc")]
+    [InlineData("bx-sampling:v2/week/1/last", "1Wutc", "1Wutc", "1Wutc")]
+    [InlineData("bx-sampling:v2/month/1/last", "1Mutc", "1Mutc", "1Mutc")]
+    public void Bars_of_six_hours_and_longer_are_asked_for_on_utc_boundaries(string candleSeries, string spotRest, string futuresRest, string stream)
+    {
+        // The venue keeps every length from six hours up twice, and the plain spelling is aligned to midnight in Hong
+        // Kong. Measured on BTCUSDT on 2026-12-15, on spot REST, derivative REST and the stream alike: the newest 1day /
+        // 1D / candle1D opened at 2026-12-14T16:00Z and the newest 1Dutc at 2026-12-15T00:00Z; 6h opened at 10:00Z and
+        // 6Hutc at 12:00Z; 1week on Sunday 16:00Z and 1Wutc on Monday 00:00Z; 1M on 30 November 16:00Z and 1Mutc on
+        // 1 December. Every other venue here, and the engine's own day, runs midnight to midnight UTC.
+        SamplingRule spec = Spec(candleSeries);
+
+        Assert.Equal(spotRest, BitgetVenue.RestGranularity(spec, BitgetProductType.Spot));
+        Assert.Equal(futuresRest, BitgetVenue.RestGranularity(spec, BitgetProductType.UsdtFutures));
+        Assert.Equal(stream, BitgetVenue.StreamGranularity(spec));
+    }
+
     [Fact]
     public void The_lengths_the_two_rest_endpoints_keep_are_not_the_same()
     {
