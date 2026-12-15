@@ -272,7 +272,9 @@ public abstract class RuntimeModule : Component
 
     public void HandleBar(Bar bar) => Guarded(() =>
     {
-        if (_barIndicators.TryGetValue(bar.CandleSeries, out List<IIndicator>? indicators))
+        // A revision is the forming bar sent again, not another bar: an indicator counts bars, so it takes the bar once,
+        // when it closes. The handler still sees every revision.
+        if (!bar.IsRevision && _barIndicators.TryGetValue(bar.CandleSeries, out List<IIndicator>? indicators))
         {
             foreach (IIndicator indicator in indicators)
             {
