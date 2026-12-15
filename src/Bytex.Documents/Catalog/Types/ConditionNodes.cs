@@ -267,11 +267,10 @@ internal static class ConditionNodes
                 "either" => crossedAbove || crossedBelow,
                 _ => crossedAbove,
             };
-            if (sign != 0)
-            {
-                _previousSign = sign;
-                _hasPrevious = true;
-            }
+            // The bar on the reference is remembered as on it, so the bar that leaves it is the crossing the
+            // directions describe ("from at or below the reference to above it").
+            _previousSign = sign;
+            _hasPrevious = true;
 
             ctx.Set("out", fired);
             ctx.Set("above", sign > 0);
