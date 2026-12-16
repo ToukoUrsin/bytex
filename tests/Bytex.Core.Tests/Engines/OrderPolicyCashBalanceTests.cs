@@ -105,6 +105,24 @@ public class OrderPolicyCashBalanceTests
     }
 
     [Fact]
+    public void A_stop_watching_another_instruments_price_is_costed_at_its_own_market()
+    {
+        // A buy of 1 ETH that waits for BTC to trade at 60,000. What it will cost is ETH at the ask: 1 * 3,000 = 3,000
+        // of the 10,000 free. 60,000 is the price of a different instrument and costs nothing here.
+        RiskHarness h = Harness(usdtTotal: 10_000m, usdtLocked: 0m, btcTotal: 0m, btcLocked: 0m);
+        h.Cache.AddInstrument(TestInstruments.EthUsdt());
+        h.Cache.AddQuoteTick(new QuoteTick(TestIds.EthUsdt, Price.Parse("2999.00"), Price.Parse("3000.00"), Quantity.Parse("10.000"), Quantity.Parse("10.000"), TestOrders.T0, TestOrders.T0));
+        StopMarketOrder stop = StopMarketOrder.Create(
+            TestOrders.Params("O-1", TestIds.EthUsdt, OrderSide.Buy, "1.000") with { EmulationTrigger = TriggerType.LastPrice, TriggerMarketKey = TestIds.BtcUsdt },
+            Price.Parse("60000.00"));
+
+        SubmitOrder command = h.Submit(stop);
+
+        Assert.Empty(h.Denied);
+        Assert.Same(command, Assert.Single(h.Forwarded));
+    }
+
+    [Fact]
     public void Reduce_only_order_skips_the_balance_check()
     {
         RiskHarness h = Harness(usdtTotal: 0m, usdtLocked: 0m, btcTotal: 0m, btcLocked: 0m);
