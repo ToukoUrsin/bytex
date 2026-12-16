@@ -361,6 +361,24 @@ public class PositionTests
     }
 
     [Fact]
+    public void Two_orders_on_either_side_of_one_trade_are_both_applied()
+    {
+        // A strategy's buy that crosses its own resting sell is one trade with two sides, and the venue reports one
+        // fill per order under the same trade id (KuCoin: "Order fills include self-fills"). Bought 1.000 at 2000.00
+        // and sold 1.000 at 2000.00: the position is flat and (2000 - 2000) * 1 = 0 was realised.
+        CryptoPerpetual perp = EthPerp();
+        Position position = new(perp, Fill(perp, OrderSide.Buy, "1.000", "2000.00", "T-SELF", clientOrderId: "O-BUY"));
+
+        position.Apply(Fill(perp, OrderSide.Sell, "1.000", "2000.00", "T-SELF", clientOrderId: "O-SELL"));
+
+        Assert.Equal(2, position.EventCount);
+        Assert.Equal(PositionSide.Flat, position.Side);
+        Assert.Equal(0m, position.SignedQuantity);
+        Assert.Equal(Usdt("0.00"), position.RealizedPnl);
+        Assert.Equal([new ClientOrderId("O-BUY"), new ClientOrderId("O-SELL")], position.ClientOrderIds);
+    }
+
+    [Fact]
     public void Fills_trades_and_orders_are_recorded_once_each_in_order()
     {
         CryptoPerpetual perp = EthPerp();
