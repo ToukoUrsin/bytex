@@ -795,7 +795,14 @@ public sealed class OrderPolicy : Component
 
     /// <summary>The price an order's value is judged against: its own, its trigger, or what the market last said.</summary>
     private Price? ReferencePrice(Order order) =>
-        order.Price ?? order.TriggerPrice ?? _cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid) ?? _cache.Price(order.MarketKey, PriceType.Last);
+        order.Price ?? OwnTrigger(order) ?? _cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid) ?? _cache.Price(order.MarketKey, PriceType.Last);
+
+    /// <summary>
+    /// The trigger as a price of the instrument being traded, or null when the trigger watches another instrument's
+    /// price: a stop on ETH that waits for BTC at 60,000 does not cost 60,000 a unit.
+    /// </summary>
+    private static Price? OwnTrigger(Order order) =>
+        order.TriggerMarketKey is { } watched && watched != order.MarketKey ? null : order.TriggerPrice;
 
     /// <summary>
     /// What an order is worth, or null when nothing prices it. A quote-quantity order already names its notional; any
