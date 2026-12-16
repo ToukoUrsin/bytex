@@ -60,6 +60,23 @@ public class StrategyContingencyTests
     }
 
     [Fact]
+    public void Oco_partial_fill_leaves_the_rest_of_the_filling_leg_working_once_the_sibling_is_cancelled()
+    {
+        // A sells 0.250 of its 1.000, so B is cancelled. When the venue confirms that cancel, A is the leg that
+        // executed: 1.000 - 0.250 = 0.750 of it is still to be sold, and nothing asked for it to be cancelled.
+        using TradingRuntimeHarness h = new();
+        (_, LimitOrder a, LimitOrder b) = WorkingPair(h, ContingencyType.Oco);
+        h.Client.EmitFilled(a, "T-1", "0.250", "55000.00");
+        Assert.Equal(b.ClientOrderId, Assert.Single(h.Client.Received<CancelOrder>()).ClientOrderId);
+
+        h.Client.EmitCanceled(b);
+
+        Assert.Equal([b.ClientOrderId], h.Client.Received<CancelOrder>().Select(c => c.ClientOrderId));
+        Assert.Equal(OrderStatus.PartiallyFilled, a.Status);
+        Assert.Equal(Quantity.Parse("0.750"), a.LeavesQuantity);
+    }
+
+    [Fact]
     public void Oco_cancel_of_one_order_cancels_the_other()
     {
         using TradingRuntimeHarness h = new();
