@@ -838,9 +838,9 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     }
 
     /// <summary>
-    /// What became of one order. The venue answers by its own numeric id only - there is no read that takes a client
-    /// order id - so an order this node has no venue id for cannot be asked about, and <c>unknownOid</c> is the
-    /// answer for one the venue has forgotten. Measured.
+    /// What became of one order. The venue answers by its own numeric id or by the sixteen-byte client order id, in
+    /// the same field - so an order whose venue id never reached this node is asked about by the cloid this node
+    /// sent it with, and <c>unknownOid</c> is the answer for one the venue has forgotten.
     /// </summary>
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
@@ -853,7 +853,18 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             }
         }
 
-        if (id is not { } vid || !long.TryParse(vid.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long oid))
+        object key;
+        ClientOrderId? askedByClientId = null;
+        if (id is { } vid && long.TryParse(vid.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long oid))
+        {
+            key = oid;
+        }
+        else if (clientOrderId is { } byClientId)
+        {
+            key = HyperliquidVenue.CloidFor(byClientId);
+            askedByClientId = byClientId;
+        }
+        else
         {
             return null;
         }
@@ -863,13 +874,16 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             new Dictionary<string, object>(StringComparer.Ordinal)
             {
                 [HyperliquidReads.User] = _credentials.Account,
-                [Oid] = oid,
+                [Oid] = key,
             },
             ct).ConfigureAwait(false);
 
-        return answer.TryGetProperty(OrderField, out JsonElement wrapped) && wrapped.TryGetProperty(OrderField, out JsonElement o)
+        OrderStatusReport? report = answer.TryGetProperty(OrderField, out JsonElement wrapped) && wrapped.TryGetProperty(OrderField, out JsonElement o)
             ? ParseOrder(o, wrapped.Str(HyperliquidChannels.Status))
             : null;
+
+        // Asked for by its client order id, the order is that one whether or not the cloid resolves here.
+        return report is { ClientOrderId: null } && askedByClientId is { } asked ? report with { ClientOrderId = asked } : report;
     }
 
     /// <summary>
