@@ -66,6 +66,25 @@ public sealed class BinanceExecutionStreamTests
         Assert.Single(rig.Server.RequestsTo("/fapi/v1/listenKey"));
     }
 
+    /// <summary>
+    /// Each futures family opens its user data stream where that family delivers user data. The USD-margined host
+    /// routes its streams by kind since its WebSocket base URL split - /public, /market and /private - and the
+    /// unrouted paths were decommissioned on 2026-04-23: a connection left on the unrouted /ws path still connects,
+    /// but the venue no longer pushes it ORDER_TRADE_UPDATE or ACCOUNT_UPDATE, so no acceptance, fill or balance
+    /// reaches the engine. The coin-margined host was not split and keeps the unrouted path.
+    /// </summary>
+    [Theory]
+    [InlineData(BinanceAccountType.UsdMFutures, "/private/ws/futures-key")]
+    [InlineData(BinanceAccountType.CoinMFutures, "/ws/futures-key")]
+    public async Task The_user_stream_opens_on_the_route_each_futures_family_delivers_user_data_on(BinanceAccountType type, string path)
+    {
+        await using BinanceExecRig rig = new(type);
+
+        WsSession session = await rig.ConnectAsync(FuturesBalance, "futures-key");
+
+        Assert.Equal(path, session.Path);
+    }
+
     [Fact]
     public async Task A_NEW_execution_report_accepts_the_cached_order_under_its_own_strategy_with_the_venue_order_id()
     {
