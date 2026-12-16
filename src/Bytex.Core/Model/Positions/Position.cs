@@ -13,6 +13,7 @@ public sealed class Position
 {
     private readonly List<OrderFilled> _events = new();
     private readonly List<TradeId> _tradeIds = new();
+    private readonly HashSet<(TradeId TradeId, ClientOrderId ClientOrderId)> _fills = new();
     private readonly List<ClientOrderId> _clientOrderIds = new();
     private readonly Dictionary<Currency, Money> _commissions = new();
     private decimal _signedQuantity;
@@ -135,7 +136,9 @@ public sealed class Position
             throw new ArgumentException($"Fill instrument {fill.MarketKey} does not match position {MarketKey}.", nameof(fill));
         }
 
-        if (_tradeIds.Contains(fill.TradeId))
+        // A fill is the same fill again when the same order reports the same trade. Two of the account's own orders
+        // on either side of one trade share the venue's trade id, and each of them moves the position.
+        if (!_fills.Add((fill.TradeId, fill.ClientOrderId)))
         {
             return;
         }
