@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 
@@ -140,6 +141,35 @@ public sealed class TradingSessionTests
 
         Assert.Equal(OrderStatus.Expired, expires!.Status);
     }
+
+    [Fact]
+    public void A_day_order_can_fill_on_the_daily_bar_of_the_day_it_was_placed()
+    {
+        // A bar is stamped with its close, so the bar for the first of January arrives at midnight on the second. An
+        // order placed at the start of the first is working for every price that bar records - the bar's low of 99.00
+        // is below its 99.50 limit - and the stamp falling on the next date is not the session ending before it.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Engine.AddData([DayBar(sim, 0, 100.00m, 100.50m, 99.80m, 100.00m)]);
+        sim.Engine.AddData([DayBar(sim, AtHour(24), 100.00m, 100.40m, 99.00m, 99.80m)]);
+        sim.At(1, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.50m), TimeInForce.Day)))
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(sim.Px(99.50m), sim.SingleFill(order).LastPx);
+    }
+
+    /// <summary>A daily bar of the test instrument, stamped with its close as venues and the engine stamp bars.</summary>
+    private static Bar DayBar(SimHarness sim, long closeMs, decimal open, decimal high, decimal low, decimal close) =>
+        new(
+            new CandleSeries(sim.Id, new SamplingRule(1, SamplingMethod.Day, PriceType.Last)),
+            sim.Px(open),
+            sim.Px(high),
+            sim.Px(low),
+            sim.Px(close),
+            sim.Qty(1_000m),
+            Scripted.Ms(closeMs),
+            Scripted.Ms(closeMs));
 
     [Fact]
     public void A_session_does_nothing_to_an_order_that_is_not_a_day_order()

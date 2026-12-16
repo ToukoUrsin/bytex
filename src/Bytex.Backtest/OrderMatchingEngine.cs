@@ -792,7 +792,10 @@ internal sealed class OrderMatchingEngine
             // A day order does not outlive the SESSION it was placed in (R8.26). On a venue that never closes that is
             // the UTC day, which is what this checked before there was a session to state; on one that closes in the
             // evening, an order placed after the close belongs to the next session rather than expiring at once.
-            if (order.TimeInForce == TimeInForce.Day && _session.HasEnded(order.TsAccepted ?? order.CreatedTime, _now))
+            // A bar is stamped with its close and every price on it traded before that instant, so a bar that closes
+            // exactly at the end of a session is still that session's last bar.
+            UnixNanos lastTraded = _fromBar ? _now.AddNanos(-1) : _now;
+            if (order.TimeInForce == TimeInForce.Day && _session.HasEnded(order.TsAccepted ?? order.CreatedTime, lastTraded))
             {
                 _orders.Remove(order);
                 Cleanup(order);
