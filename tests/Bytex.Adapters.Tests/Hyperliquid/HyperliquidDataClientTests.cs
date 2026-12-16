@@ -133,6 +133,21 @@ public sealed class HyperliquidDataClientTests
     }
 
     [Fact]
+    public async Task A_candle_subscription_names_its_interval_the_way_the_venue_reads_a_subscription()
+    {
+        // The venue's candle subscription names its length "interval". "i" is the name the candle DATA carries its
+        // interval under, and a subscription spelled with it is refused on the error channel (measured on 2026-12-16:
+        // "Error parsing JSON into valid websocket request"), so no candle ever arrives and no bar is ever published.
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Bars(new CandleSeries(rig.Btc, _minute)), CancellationToken.None);
+        JsonElement subscription = (await rig.NextSubscriptionAsync()).GetProperty("subscription");
+
+        Assert.Equal("1m", subscription.TryGetProperty("interval", out JsonElement interval) ? interval.GetString() : null);
+        Assert.False(subscription.TryGetProperty("i", out _), "a subscription carrying \"i\" is refused by the venue");
+    }
+
+    [Fact]
     public async Task The_same_subscription_is_only_sent_once()
     {
         // The book and the quote channels are separate here, so subscribing twice to one of them would publish
