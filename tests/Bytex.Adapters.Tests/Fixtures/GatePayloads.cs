@@ -324,4 +324,13 @@ internal static class GatePayloads
     public const string FuturesPositions = """
         [{"user":12345678,"contract":"BTC_USDT","size":-500,"leverage":"10","risk_limit":"500000","leverage_max":"200","maintenance_rate":"0.003","value":"4188","margin":"418.8","entry_price":"83500","liq_price":"91000","mark_price":"83760.7","unrealised_pnl":"-13","realised_pnl":"0","mode":"single","update_time":1790350000,"cross_leverage_limit":"0"},{"user":12345678,"contract":"ETH_USDT","size":0,"leverage":"10","risk_limit":"300000","leverage_max":"200","maintenance_rate":"0.003","value":"0","margin":"0","entry_price":"0","liq_price":"0","mark_price":"2699.1","unrealised_pnl":"0","realised_pnl":"0","mode":"single","update_time":1790350000,"cross_leverage_limit":"0"}]
         """;
+
+    /// <summary>
+    /// One perpetual fill as <c>GET /futures/usdt/my_trades</c> is documented to answer it (the venue's MyFuturesTrade
+    /// model), for building pages of many. The size is signed, as everywhere on this market.
+    /// </summary>
+    public static string FuturesMyTrade(long id, long createSeconds, long size) =>
+        "{\"id\":" + id + ",\"create_time\":" + createSeconds + ".25,\"contract\":\"BTC_USDT\",\"order_id\":\"900000001\","
+        + "\"size\":" + size + ",\"close_size\":0,\"price\":\"83010\",\"role\":\"taker\",\"text\":\"t-O-1\","
+        + "\"fee\":\"0.0623\",\"point_fee\":\"0\"}";
 }

@@ -767,9 +767,19 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         return reports;
     }
 
+    /// <summary>
+    /// The account's fills, newest first as the venue lists them. The list is PAGED: one request answers at most
+    /// <c>limit</c> trades - 100 when none is sent, 1000 at most - and the next page is asked for with <c>offset</c>.
+    /// Pages are read until one comes back short, or until one reaches past <paramref name="start"/>, because a
+    /// reconciliation that stopped at the first page would never see a fill older than the newest hundred.
+    /// </summary>
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
     {
-        Dictionary<string, string> query = new(StringComparer.Ordinal);
+        Dictionary<string, string> query = new(StringComparer.Ordinal)
+        {
+            ["limit"] = FillPage.ToString(CultureInfo.InvariantCulture),
+        };
+
         if (marketKey is { } id)
         {
             query["contract"] = Raw(id);
@@ -781,21 +791,61 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         }
 
         List<FillReport> fills = new();
-        JsonElement data = await _http.GetSignedAsync(Prefix + "/my_trades", query, ct).ConfigureAwait(false);
-        if (data.ValueKind != JsonValueKind.Array)
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        for (int offset = 0; ; offset += FillPage)
         {
-            return fills;
-        }
+            query["offset"] = offset.ToString(CultureInfo.InvariantCulture);
+            JsonElement data = await _http.GetSignedAsync(Prefix + "/my_trades", query, ct).ConfigureAwait(false);
+            if (data.ValueKind != JsonValueKind.Array)
+            {
+                return fills;
+            }
 
+            // A fill made while the pages are read moves every later one down by one, so a trade can come back on
+            // two pages: it is reported once. A page that brings nothing new ends the walk either way.
+            (bool pastStart, int fresh) = ReadFills(data, start, end, seen, fills);
+            if (data.GetArrayLength() < FillPage || pastStart || fresh == 0)
+            {
+                return fills;
+            }
+        }
+    }
+
+    /// <summary>The most trades one page of <c>/my_trades</c> answers with: the venue's documented maximum.</summary>
+    private const int FillPage = 1000;
+
+    /// <summary>
+    /// Adds the fills of one page that fall inside the window and were not on an earlier page, and answers whether
+    /// the page reached back past <paramref name="start"/> - after which, newest first, no later page can hold a fill
+    /// inside it - and how many of its trades were new.
+    /// </summary>
+    private (bool PastStart, int Fresh) ReadFills(JsonElement data, UnixNanos? start, UnixNanos? end, HashSet<string> seen, List<FillReport> fills)
+    {
+        bool pastStart = false;
+        int fresh = 0;
         foreach (JsonElement t in data.EnumerateArray())
         {
+            // Keyed by contract, order and trade: the venue numbers trades per contract, and a trade with the account
+            // on both sides appears once for each of its two orders.
+            if (!seen.Add(t.Str("contract") + "|" + t.Str("order_id") + "|" + t.Str("id")))
+            {
+                continue;
+            }
+
+            fresh++;
             if (Find(GateFuturesVenue.ToMarketKey(t.Str("contract"))) is not { } instrument)
             {
                 continue;
             }
 
             UnixNanos at = t.FractionalSeconds("create_time");
-            if ((start is { } from && at < from) || (end is { } to && at > to))
+            if (start is { } from && at < from)
+            {
+                pastStart = true;
+                continue;
+            }
+
+            if (end is { } to && at > to)
             {
                 continue;
             }
@@ -817,7 +867,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                 GateVenue.FromOrderText(t.Str("text"))));
         }
 
-        return fills;
+        return (pastStart, fresh);
     }
 
     /// <summary>

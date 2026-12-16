@@ -676,6 +676,31 @@ public sealed class GateExecutionClientTests
     }
 
     [Fact]
+    public async Task Fill_reports_read_past_the_venues_first_page_of_trades()
+    {
+        // GET /futures/usdt/my_trades answers at most "limit" trades, 100 when no limit is sent and 1000 at most, and
+        // pages with "offset" (the venue's documented parameters). The stub answers the same way. The account has 1250
+        // fills, newest first; reading one page reports the newest 100 and loses the other 1150.
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        string[] trades = [.. Enumerable.Range(0, 1250).Select(i => GatePayloads.FuturesMyTrade(800001250 - i, 1790350000 - i, -1))];
+        rig.Routes.On("GET", "/api/v4/futures/usdt/my_trades", r => StubResponse.Json(Page(trades, r.Query("limit"), r.Query("offset"))));
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(rig.Traded.Id, null, null, null, CancellationToken.None);
+
+        Assert.Equal(1250, fills.Count);
+        Assert.Equal(1250, fills.Select(f => f.TradeId).Distinct().Count());
+        Assert.Contains(fills, f => f.TradeId == new TradeId("800000001"));
+    }
+
+    // One page of a list the way the venue pages it: "limit" rows from "offset", 100 rows when no limit is given.
+    private static string Page(string[] rows, string? limit, string? offset)
+    {
+        int take = Math.Min(limit is null ? 100 : int.Parse(limit, System.Globalization.CultureInfo.InvariantCulture), 1000);
+        int skip = offset is null ? 0 : int.Parse(offset, System.Globalization.CultureInfo.InvariantCulture);
+        return "[" + string.Join(',', rows.Skip(skip).Take(take)) + "]";
+    }
+
+    [Fact]
     public async Task A_mass_status_asks_for_orders_fills_and_positions()
     {
         await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
