@@ -97,6 +97,19 @@ public class AnnotationTests
     }
 
     [Fact]
+    public void The_scopes_of_an_instrument_include_a_currency_scope_on_either_side()
+    {
+        // ForCurrency without a role is the default way to scope an annotation to a currency, and it applies to
+        // BTCUSDT; a store looking up BTCUSDT's scopes has to find it.
+        IReadOnlyList<AnnotationScope> scopes = ScopeResolver.For(BtcUsdt());
+
+        Assert.True(AnnotationScope.ForCurrency("BTC").Matches(BtcUsdt()));
+        Assert.True(AnnotationScope.ForCurrency("USDT").Matches(BtcUsdt()));
+        Assert.Contains(AnnotationScope.ForCurrency("BTC"), scopes);
+        Assert.Contains(AnnotationScope.ForCurrency("USDT"), scopes);
+    }
+
+    [Fact]
     public void The_subscription_key_separates_one_category_from_the_rest()
     {
         Assert.NotEqual(Annotations.Annotation.DataTypeFor(), Annotations.Annotation.DataTypeFor("calendar"));
