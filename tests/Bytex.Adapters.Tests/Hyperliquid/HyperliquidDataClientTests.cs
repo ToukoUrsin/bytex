@@ -129,7 +129,23 @@ public sealed class HyperliquidDataClientTests
         JsonElement sent = await rig.NextSubscriptionAsync();
 
         Assert.Equal("candle", sent.GetProperty("subscription").GetProperty("type").GetString());
-        Assert.Equal("1m", sent.GetProperty("subscription").GetProperty("i").GetString());
+        Assert.Equal("1m", sent.GetProperty("subscription").GetProperty("interval").GetString());
+    }
+
+    [Fact]
+    public async Task A_candle_subscription_names_its_interval_the_way_the_venue_reads_a_subscription()
+    {
+        // The venue's candle subscription is {"type":"candle","coin":"BTC","interval":"1m"}. "i" is the name the
+        // candle DATA carries its interval under, and a subscription spelled with it is refused on the error channel
+        // - measured on 2026-12-16: {"channel":"error","data":"Error parsing JSON into valid websocket request: ...
+        // \"i\": \"1m\"}"} - so no candle ever arrives and no bar is ever published.
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Bars(new CandleSeries(rig.Btc, _minute)), CancellationToken.None);
+        JsonElement subscription = (await rig.NextSubscriptionAsync()).GetProperty("subscription");
+
+        Assert.Equal("1m", subscription.TryGetProperty("interval", out JsonElement interval) ? interval.GetString() : null);
+        Assert.False(subscription.TryGetProperty("i", out _), "a subscription carrying \"i\" is refused by the venue");
     }
 
     [Fact]
