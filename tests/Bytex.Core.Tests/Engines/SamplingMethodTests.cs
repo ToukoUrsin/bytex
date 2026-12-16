@@ -214,6 +214,29 @@ public class SamplingMethodTests
         AssertBar(bars[1], "105.00", "105.00", "103.00", "103.00", "4.000", At(2, 0));
     }
 
+    // Why: a week bar from every venue runs from Monday 00:00 UTC to the next Monday. The engine's own week bar has to
+    // cover the same seven days, or a computed week and the venue's week of the same market disagree on every value.
+    [Fact]
+    public void Week_bars_run_from_monday_to_monday()
+    {
+        List<Bar> bars = new();
+        TestClock clock = new(UnixNanos.Parse("2024-01-01T00:00:00Z")); // a Monday
+        TimeBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/week/1/last"), bars.Add, clock);
+        aggregator.Start();
+
+        foreach ((string time, string price) in new[] { ("2024-01-01T01:00:00Z", "100.00"), ("2024-01-05T12:00:00Z", "101.00"), ("2024-01-09T12:00:00Z", "102.00") })
+        {
+            clock.AdvanceAndRun(UnixNanos.Parse(time));
+            aggregator.HandleTradeTick(Trade(price, "1.000", UnixNanos.Parse(time)));
+        }
+
+        clock.AdvanceAndRun(UnixNanos.Parse("2024-01-15T00:00:00Z"));
+
+        // Monday 1 to Monday 8 holds the first two trades, Monday 8 to Monday 15 the third.
+        Assert.Equal([UnixNanos.Parse("2024-01-08T00:00:00Z"), UnixNanos.Parse("2024-01-15T00:00:00Z")], bars.Select(b => b.EventTime));
+        AssertBar(bars[0], "100.00", "101.00", "100.00", "101.00", "2.000", UnixNanos.Parse("2024-01-08T00:00:00Z"));
+    }
+
     [Fact]
     public void Empty_intervals_produce_no_bars_by_default()
     {

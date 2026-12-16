@@ -314,7 +314,11 @@ public sealed class TimeBarAggregator : BarAggregator
         _started = true;
         UnixNanos now = Clock.Timestamp;
         _watchingFrom = now;
-        _nextClose = now.FloorTo(_intervalNanos).AddNanos(_intervalNanos);
+
+        // Weeks are counted from a Monday, as every venue counts them. The epoch was a Thursday, so a week floored
+        // from it would run Thursday to Thursday; 1970-01-05, four days in, is the first Monday.
+        long origin = CandleSeries.Spec.Aggregation == SamplingMethod.Week ? 4L * UnixNanos.NanosPerDay : 0L;
+        _nextClose = now.AddNanos(-origin).FloorTo(_intervalNanos).AddNanos(origin + _intervalNanos);
         Clock.SetTimer(_timerName, TimeSpan.FromTicks(_intervalNanos / UnixNanos.NanosPerTick), _nextClose.AddNanos(-_intervalNanos), null, OnTimer);
     }
 
