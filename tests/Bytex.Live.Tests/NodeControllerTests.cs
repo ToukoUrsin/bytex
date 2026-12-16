@@ -310,6 +310,25 @@ public sealed class NodeControllerTests
         Assert.Equal(0, listed.Single(s => s.Id == "Added-001").OpenOrders);
     }
 
+    [Fact]
+    public async Task A_strategy_refused_for_a_claim_another_holds_leaves_none_of_its_claims_behind()
+    {
+        // The refusal says the strategy was not added. Its other claims must not have been taken either: an instrument
+        // claimed by a strategy the node does not have refuses every later claimant, naming one the operator cannot see.
+        MarketKey btc = TestInstruments.BtcUsdt("FAKE").Id;
+        MarketKey eth = TestInstruments.Spot("FAKE", "ETHUSDT").Id;
+        await using Rig rig = await StartAsync(initial: new ProbeStrategy("First-001", claims: [btc]));
+
+        ControllerOutcome refused = await rig.Controller.AddAsync(new ProbeStrategy("Second-001", claims: [eth, btc])).WaitAsync(_timeout);
+        Assert.False(refused.Done);
+        Assert.DoesNotContain(refused.Strategies, s => s.Id == "Second-001");
+
+        ControllerOutcome outcome = await rig.Controller.AddAsync(new ProbeStrategy("Third-001", claims: [eth])).WaitAsync(_timeout);
+
+        Assert.True(outcome.Done, outcome.Refused);
+        Assert.Equal("Ready", Single(outcome, "Third-001").State);
+    }
+
     // ----- rig helpers -----
 
     /// <summary>A limit well below the market, so it rests at the venue rather than filling.</summary>
