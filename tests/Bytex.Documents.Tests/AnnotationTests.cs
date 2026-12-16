@@ -91,9 +91,22 @@ public class AnnotationTests
         IReadOnlyList<AnnotationScope> scopes = ScopeResolver.For(BtcUsdt());
 
         Assert.Equal(
-            ["global", "assetclass:Crypto", "venue:BINANCE", "instrument:bx-market:v2/BINANCE/BTCUSDT", "currency:USDT:quote", "currency:BTC:base"],
+            ["global", "assetclass:Crypto", "venue:BINANCE", "instrument:bx-market:v2/BINANCE/BTCUSDT", "currency:USDT:quote", "currency:BTC:base", "currency:USDT:any", "currency:BTC:any"],
             scopes.Select(s => s.ToString()));
         Assert.All(scopes, s => Assert.True(s.Matches(BtcUsdt())));
+    }
+
+    [Fact]
+    public void The_scopes_of_an_instrument_include_a_currency_scope_on_either_side()
+    {
+        // ForCurrency without a role is the default way to scope an annotation to a currency, and it applies to
+        // BTCUSDT; a store looking up BTCUSDT's scopes has to find it.
+        IReadOnlyList<AnnotationScope> scopes = ScopeResolver.For(BtcUsdt());
+
+        Assert.True(AnnotationScope.ForCurrency("BTC").Matches(BtcUsdt()));
+        Assert.True(AnnotationScope.ForCurrency("USDT").Matches(BtcUsdt()));
+        Assert.Contains(AnnotationScope.ForCurrency("BTC"), scopes);
+        Assert.Contains(AnnotationScope.ForCurrency("USDT"), scopes);
     }
 
     [Fact]

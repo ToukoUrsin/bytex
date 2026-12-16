@@ -134,6 +134,14 @@ public static class ScopeResolver
             scopes.Add(AnnotationScope.ForCurrency(b.Code, CurrencyRole.Base));
         }
 
+        // A currency scope without a role applies whichever side the currency is on, so it is one of this
+        // instrument's scopes for each of its currencies.
+        scopes.Add(AnnotationScope.ForCurrency(instrument.QuoteCurrency.Code));
+        if (instrument.BaseCurrency is { } any)
+        {
+            scopes.Add(AnnotationScope.ForCurrency(any.Code));
+        }
+
         return scopes;
     }
 }
