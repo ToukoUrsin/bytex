@@ -386,6 +386,32 @@ public class MarketDataServiceTests
         Assert.Equal(1, h.Engine.ResponseCount);
     }
 
+    // Why: HttpClient reports a timeout as a TaskCanceledException, and the venue clients let an
+    // OperationCanceledException through rather than answering it, so a history request that timed out ends in a
+    // CANCELED task, not a faulted one. The runtime module that asked is waiting all the same.
+    [Fact]
+    public async Task Request_that_times_out_in_the_client_is_answered_with_an_error()
+    {
+        Harness h = new();
+        RuntimeModuleId requester = new("Monitor-001");
+        BusRecorder responses = h.Record(Topics.DataResponses(requester));
+        h.Client.RequestFailure = new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.");
+        h.Client.FailAsynchronously = true;
+        RequestTradeTicks request = new(TestIds.BtcUsdt, null, null, 10, null, Guid.NewGuid(), TestOrders.T0) { Requester = requester };
+
+        h.Bus.Send(Endpoints.MarketDataServiceRequest, request);
+
+        for (int i = 0; i < 100 && responses.Messages.Count == 0; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        DataResponse response = Assert.IsType<DataResponse>(Assert.Single(responses.Messages));
+        Assert.Equal(request.CommandId, response.CorrelationId);
+        Assert.True(response.IsError);
+        Assert.Empty(response.Data);
+    }
+
     [Fact]
     public void Client_without_history_support_answers_with_an_error_instead_of_silence()
     {
