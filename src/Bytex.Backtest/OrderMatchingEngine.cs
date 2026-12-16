@@ -659,6 +659,13 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        // An order that grows gives up its place in the queue, as one that moves to a new price does: a venue does not
+        // let an order at the front add size there. One that shrinks keeps it.
+        if (newQuantity > order.Quantity)
+        {
+            _queue.Left(order.ClientOrderId);
+        }
+
         _host.OnUpdated(order, newQuantity, price ?? order.Price, triggerPrice ?? order.TriggerPrice, ts);
         if (triggerPrice is not null && _trailingTriggers.ContainsKey(order.ClientOrderId))
         {

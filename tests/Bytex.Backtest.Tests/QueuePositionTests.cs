@@ -148,6 +148,27 @@ public sealed class QueuePositionTests
     }
 
     [Fact]
+    public void An_order_whose_size_is_increased_joins_the_back_of_the_queue()
+    {
+        // Five ahead of it and five traded: the order is at the front, with five more now resting behind it. Asking
+        // for more size gives that place up, as a new price does - a venue does not let an order at the front grow
+        // there - so it rejoins behind the five resting at its price.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(99.99m))))
+            .Trade(2000, 99.99m, size: 5m, aggressor: AggressorSide.Seller)
+            .BookDepth(2500, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .At(3000, s => s.Modify(order!, quantity: sim.Qty(4m)))
+            .BookDepth(3500, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .Run();
+
+        Assert.Equal(sim.Qty(4m), order!.Quantity);
+        Assert.Empty(sim.Fills(order));
+        Assert.Equal(5m, sim.Exchange.SizeAhead(order));
+    }
+
+    [Fact]
     public void Two_of_our_own_orders_at_one_price_are_ranked_by_who_arrived_first()
     {
         using SimHarness sim = SimHarness.Spot();
