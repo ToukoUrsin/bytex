@@ -1084,6 +1084,27 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         Currency received = order.IsBuy ? baseCurrency : instrument.QuoteCurrency;
         decimal? px = (price ?? order.Price)?.Value ?? (order.IsBuy ? engine.BestAsk : engine.BestBid) ?? engine.LastPrice;
 
+        // A market buy against a book does not pay the touch: it eats the levels it needs and pays what each of them
+        // costs, so that is what the account has to be able to pay. Judged at the touch, a buy larger than the best
+        // level passed and then took the balance below zero.
+        if (order.IsBuy && order.Type == OrderType.Market && !order.IsQuoteQuantity && price is null
+            && engine.LevelsToTake(OrderSide.Buy, qty.Value) is { Count: > 0 } levels)
+        {
+            Dictionary<Currency, decimal> walked = new();
+            foreach ((decimal levelPrice, decimal levelSize) in levels)
+            {
+                Quantity size = instrument.MakeQuantity(levelSize);
+                walked[instrument.QuoteCurrency] = walked.GetValueOrDefault(instrument.QuoteCurrency) + (size.Value * levelPrice * instrument.Multiplier.Value);
+                Money fee = _feeModel.Commission(instrument, order, size, instrument.MakePrice(levelPrice), LiquiditySide.Taker);
+                if (fee.Amount > 0m && !fee.Currency.Equals(received))
+                {
+                    walked[fee.Currency] = walked.GetValueOrDefault(fee.Currency) + fee.Amount;
+                }
+            }
+
+            return walked;
+        }
+
         Dictionary<Currency, decimal> required = new();
         if (order.IsBuy)
         {

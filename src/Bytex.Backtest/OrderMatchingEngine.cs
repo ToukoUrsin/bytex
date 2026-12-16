@@ -463,6 +463,38 @@ internal sealed class OrderMatchingEngine
     /// <inheritdoc cref="BoundedFills"/>
     public decimal BoundedQuantity { get; private set; }
 
+    /// <summary>
+    /// The levels an order taking that much on that side would eat now, best price first, and how much of each - or
+    /// null where no book bounds a fill: on bars, on quotes alone, or on a venue that fills orders whole. What the book
+    /// does not hold is not in it, because an order that eats the book gives that part up.
+    /// </summary>
+    internal IReadOnlyList<(decimal Price, decimal Size)>? LevelsToTake(OrderSide side, decimal quantity)
+    {
+        if (_fillSizing == FillSizing.WholeFills || _book is null || _fromBar)
+        {
+            return null;
+        }
+
+        List<(decimal Price, decimal Size)> levels = new();
+        decimal left = quantity;
+        foreach (BookLevel level in side == OrderSide.Buy ? _book.Asks() : _book.Bids())
+        {
+            if (left <= 0m)
+            {
+                break;
+            }
+
+            decimal take = Math.Min(left, LeftAt(level.Price.Value, level.Size.Value));
+            if (take > 0m)
+            {
+                levels.Add((level.Price.Value, take));
+                left -= take;
+            }
+        }
+
+        return levels;
+    }
+
     /// <summary>Whether any fill here came out of walking a book, rather than out of a touch or a bar's share.</summary>
     public bool WalkedTheBook { get; private set; }
 
