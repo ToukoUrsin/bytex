@@ -217,6 +217,27 @@ public sealed class CashAccountTests
     }
 
     [Fact]
+    public void A_market_buy_that_walks_the_book_cannot_spend_more_than_the_account_holds()
+    {
+        // 1 000 USDT, and a book offering five at 100.00 and five at 150.00. A market buy for 9.5 looks affordable at
+        // the touch, 9.5 * 100.00 = 950.00, but it eats both levels: 5 * 100.00 + 4.5 * 150.00 = 1 175.00, and 2.35
+        // of taker fee on top. A cash account holding 1 000 cannot pay that, so the venue refuses the order rather than
+        // filling it into a negative balance.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { StartingBalances = [new Money(1_000m, Currencies.USDT)] });
+        MarketOrder? order = null;
+        sim.Book(1000, 99.00m, 100.00m, size: 5m)
+            .Book(1001, 98.00m, 150.00m, size: 5m)
+            .At(1500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(9.5m))))
+            .Book(2000, 97.00m, 200.00m, size: 5m)
+            .Run();
+
+        Assert.Equal(1_000m, sim.Balance(Currencies.USDT));
+        Assert.Equal(0m, sim.Balance(Currencies.BTC));
+        Assert.Equal(OrderStatus.Rejected, order!.Status);
+        Assert.Equal("insufficient balance", Assert.IsType<OrderRejected>(order.LastEvent).Reason);
+    }
+
+    [Fact]
     public void A_cash_venue_refuses_a_derivative_rather_than_booking_it_as_spot()
     {
         using BacktestEngine engine = new();
