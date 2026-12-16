@@ -81,6 +81,21 @@ public class SamplingMethodTests
         AssertBar(Assert.Single(bars), open, open, close, close, volume, At(0, 2));
     }
 
+    // Why: the mid of a one-tick spread sits on a half tick, which is why QuoteTick.Mid carries one more decimal than
+    // the bid. A mid bar is built from those mids, so 100.00 / 100.01 has to give 100.005 and not a rounded 100.00.
+    [Fact]
+    public void Mid_bar_keeps_the_half_tick_of_a_one_tick_spread()
+    {
+        List<Bar> bars = new();
+        TickBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/tick/2/mid"), bars.Add, new TestClock());
+
+        aggregator.HandleQuoteTick(Quote("100.00", "100.01", "1.000", "1.000", At(0, 1))); // (100.00 + 100.01) / 2 = 100.005
+        aggregator.HandleQuoteTick(Quote("100.02", "100.03", "1.000", "1.000", At(0, 2))); // (100.02 + 100.03) / 2 = 100.025
+
+        Bar bar = Assert.Single(bars);
+        Assert.Equal((100.005m, 100.025m, 100.005m, 100.025m), (bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value));
+    }
+
     [Fact]
     public void Volume_bar_closes_when_the_step_is_reached_and_carries_the_excess_into_the_next_bar()
     {
