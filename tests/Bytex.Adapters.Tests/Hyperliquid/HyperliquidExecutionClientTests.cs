@@ -748,19 +748,31 @@ public sealed class HyperliquidExecutionClientTests
     }
 
     [Fact]
-    public async Task An_order_status_query_needs_the_venues_own_id_and_says_nothing_without_one()
+    public async Task An_order_status_query_without_the_venues_id_asks_by_client_order_id()
     {
-        // The venue answers by its numeric id only - there is no read that takes a client order id - so an order
-        // this node has no venue id for cannot be asked about at all.
+        // orderStatus takes either the venue's numeric id or the sixteen-byte client order id - the venue's
+        // documentation says so, and the live venue answered an order asked for by its cloid exactly as it answered
+        // the same order asked for by its oid. So an order whose acceptance never reached this node can still be
+        // asked about, which is the case a status query is for.
         await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+        string cloid = HyperliquidVenue.CloidFor(order.ClientOrderId);
+        Func<RecordedRequest, StubResponse> venue = rig.Server.Handler;
+        rig.Server.Handler = request => request.Body.Contains(HyperliquidReads.OrderStatus, StringComparison.Ordinal)
+            ? StubResponse.Json(HyperliquidPayloads.OrderStatusOpen.Replace("CLOID", cloid, StringComparison.Ordinal))
+            : venue(request);
 
         OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(
-            rig.Btc.Id, new ClientOrderId("never-sent"), null, CancellationToken.None);
+            rig.Btc.Id, order.ClientOrderId, null, CancellationToken.None);
 
-        Assert.Null(report);
-        Assert.DoesNotContain(
-            rig.Server.RequestsTo(HyperliquidVenue.InfoPath),
-            r => r.Body.Contains(HyperliquidReads.OrderStatus, StringComparison.Ordinal));
+        Assert.NotNull(report);
+        Assert.Equal(order.ClientOrderId, report!.ClientOrderId);
+        Assert.Equal("556696349186", report.VenueOrderId.Value);
+        Assert.Equal(OrderStatus.Accepted, report.OrderStatus);
+
+        using JsonDocument asked = JsonDocument.Parse(rig.Server.RequestsTo(HyperliquidVenue.InfoPath)
+            .Last(r => r.Body.Contains(HyperliquidReads.OrderStatus, StringComparison.Ordinal)).Body);
+        Assert.Equal(cloid, asked.RootElement.GetProperty("oid").GetString());
     }
 
     [Fact]

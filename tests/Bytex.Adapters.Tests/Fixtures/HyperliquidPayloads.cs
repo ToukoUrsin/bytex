@@ -143,6 +143,15 @@ internal static class HyperliquidPayloads
     /// </summary>
     public const string InfoUnknownType = "Failed to deserialize the JSON body into the target type";
 
+    /// <summary>
+    /// What <c>orderStatus</c> answers for an order it knows, with the cloid replaced by the one a test computes. The
+    /// shape is the live venue's, read on 2026-12-16 - and it was read twice, once asking by the order's numeric id
+    /// and once asking by its client order id, and the two answers were byte for byte the same.
+    /// </summary>
+    public const string OrderStatusOpen = """
+        {"status":"order","order":{"order":{"coin":"BTC","side":"B","limitPx":"83000.0","sz":"0.01","oid":556696349186,"timestamp":1790360256851,"triggerCondition":"N/A","isTrigger":false,"triggerPx":"0.0","children":[],"isPositionTpsl":false,"reduceOnly":false,"orderType":"Limit","origSz":"0.01","tif":"Gtc","cloid":"CLOID"},"status":"open","statusTimestamp":1790360256851}}
+        """;
+
     /// <summary>A real account's resting orders, which is an empty array on every account that was measured.</summary>
     public const string NoOpenOrders = "[]";
 }
