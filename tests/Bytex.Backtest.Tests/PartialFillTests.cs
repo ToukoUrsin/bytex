@@ -118,6 +118,31 @@ public sealed class PartialFillTests
     }
 
     [Fact]
+    public void A_touch_two_resting_orders_could_take_goes_to_the_better_priced_one_first()
+    {
+        // Two offers resting, the one at 101.00 placed before the one at 100.50. A buyer then bids 101.20 for one: on
+        // any venue the offer at 100.50 is in front of the one at 101.00, because price comes before time, so it is
+        // the one that trades and the dearer offer is still waiting.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? dearer = null;
+        LimitOrder? cheaper = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s =>
+            {
+                dearer = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(101.00m)));
+                cheaper = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(100.50m)));
+            })
+            .Quote(2000, 101.20m, 101.30m, size: 1m)
+            .Run();
+
+        Assert.Empty(sim.Fills(dearer!));
+        Assert.Equal(OrderStatus.Accepted, dearer!.Status);
+        OrderFilled fill = sim.SingleFill(cheaper!);
+        Assert.Equal(sim.Px(100.50m), fill.LastPx);
+        Assert.Equal(sim.Qty(1m), fill.LastQty);
+    }
+
+    [Fact]
     public void A_new_touch_brings_new_size()
     {
         using SimHarness sim = SimHarness.Spot();

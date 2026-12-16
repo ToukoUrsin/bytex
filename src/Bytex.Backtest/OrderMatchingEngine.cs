@@ -774,7 +774,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        foreach (Order order in _orders.ToList())
+        foreach (Order order in InPriority())
         {
             if (!_orders.Contains(order))
             {
@@ -815,6 +815,46 @@ internal sealed class OrderMatchingEngine
             MatchOrder(order, aggressive: false);
         }
     }
+
+    /// <summary>
+    /// The working orders in the order the venue's book reaches them. What rests at a price is matched best price first
+    /// on each side - the highest bid, the lowest offer - and at one price in the order it arrived, because that is the
+    /// order in which a touch, a print or a bar's share that several of them could take is handed out. Everything else
+    /// keeps its place.
+    /// </summary>
+    private List<Order> InPriority()
+    {
+        List<Order> ordered = _orders.ToList();
+        foreach (OrderSide side in new[] { OrderSide.Buy, OrderSide.Sell })
+        {
+            List<int> slots = new();
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                if (ordered[i].Side == side && PriorityPrice(ordered[i]) is not null)
+                {
+                    slots.Add(i);
+                }
+            }
+
+            // OrderBy is stable, so orders at one price keep the order they arrived in.
+            List<Order> ranked = slots
+                .Select(i => ordered[i])
+                .OrderBy(o => side == OrderSide.Buy ? -PriorityPrice(o)!.Value : PriorityPrice(o)!.Value)
+                .ToList();
+            for (int k = 0; k < slots.Count; k++)
+            {
+                ordered[slots[k]] = ranked[k];
+            }
+        }
+
+        return ordered;
+    }
+
+    /// <summary>The price an order is resting at in the book, or null for one that is not resting at a price.</summary>
+    private decimal? PriorityPrice(Order order) =>
+        order.Price is { } price && (order.Type is OrderType.Limit or OrderType.MarketToLimit || _triggered.Contains(order.ClientOrderId))
+            ? price.Value
+            : null;
 
     private void MatchOrder(Order order, bool aggressive)
     {
