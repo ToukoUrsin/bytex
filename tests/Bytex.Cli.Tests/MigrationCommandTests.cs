@@ -63,6 +63,21 @@ public sealed class MigrationCommandTests
     }
 
     [Fact]
+    public async Task Archive_conversion_from_a_source_that_does_not_exist_is_refused_and_leaves_the_destination_usable()
+    {
+        // A mistyped --source is not an empty legacy archive. Converting it must fail, must not create the directory it
+        // named, and must not pin an empty inventory into the destination, which would refuse the real source later.
+        using TempDirectory temp = new();
+        string source = temp.Combine("legacy-catalogue"), target = temp.Combine("target");
+
+        CliResult converted = await CliRunner.RunAsync(["migrate", "archive", "--source", source, "--destination", target]);
+
+        Assert.NotEqual(0, converted.ExitCode);
+        Assert.False(Directory.Exists(source), "the conversion created the source directory it was asked to read");
+        Assert.False(File.Exists(Path.Combine(target, "migration", "completed.json")), "an empty conversion was recorded as complete");
+    }
+
+    [Fact]
     public async Task Legacy_csv_flag_is_refused_and_v2_option_is_advertised()
     {
         CliResult help = await CliRunner.RunAsync(["catalog", "import-csv", "--help"]);
