@@ -486,8 +486,10 @@ public abstract class Strategy : RuntimeModule
                 {
                     foreach (ClientOrderId linkedId in order.LinkedOrderIds)
                     {
+                        // A leg that has traded is the one that executed. Its sibling closing - the cancel its own fill
+                        // asked for - does not take the rest of it away.
                         Order? linked = Cache.Order(linkedId);
-                        if (linked is { IsClosed: false })
+                        if (linked is { IsClosed: false } && (e is OrderFilled || linked.FilledQuantity.IsZero))
                         {
                             CancelOrder(linked);
                         }
